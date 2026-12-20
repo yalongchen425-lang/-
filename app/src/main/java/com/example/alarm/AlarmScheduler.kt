@@ -64,6 +64,7 @@ class AlarmScheduler(private val context: Context) {
         snoozeMinutes: Int,
         vibrate: Boolean,
         playBriefing: Boolean,
+        snoozeCount: Int,
     ): Long {
         val triggerMillis = System.currentTimeMillis() + snoozeMinutes * 60_000L
         val intent = Intent(context, AlarmReceiver::class.java).apply {
@@ -75,6 +76,7 @@ class AlarmScheduler(private val context: Context) {
             putExtra(EXTRA_VIBRATE, vibrate)
             putExtra(EXTRA_PLAY_BRIEFING, playBriefing)
             putExtra(EXTRA_IS_SNOOZE, true)
+            putExtra(EXTRA_SNOOZE_COUNT, snoozeCount)
         }
         val requestCode = SNOOZE_REQUEST_OFFSET + alarmId.coerceAtLeast(1)
         val pendingIntent = PendingIntent.getBroadcast(
@@ -125,6 +127,7 @@ class AlarmScheduler(private val context: Context) {
             putExtra(EXTRA_VIBRATE, alarm.vibrate)
             putExtra(EXTRA_PLAY_BRIEFING, alarm.playBriefingAfterDismiss)
             putExtra(EXTRA_IS_SNOOZE, false)
+            putExtra(EXTRA_SNOOZE_COUNT, 0)
         }
         return PendingIntent.getBroadcast(
             context,
@@ -144,6 +147,7 @@ class AlarmScheduler(private val context: Context) {
         const val EXTRA_VIBRATE = "extra_vibrate"
         const val EXTRA_PLAY_BRIEFING = "extra_play_briefing"
         const val EXTRA_IS_SNOOZE = "extra_is_snooze"
+        const val EXTRA_SNOOZE_COUNT = "extra_snooze_count"
         const val EXTRA_OPEN_BRIEFING = "extra_open_briefing"
         private const val SNOOZE_REQUEST_OFFSET = 50_000
 

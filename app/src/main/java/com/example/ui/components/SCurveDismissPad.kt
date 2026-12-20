@@ -172,6 +172,7 @@ fun SCurveDismissPad(
     onFeedbackMessage: (String) -> Unit,
     onDismissCompleted: () -> Unit,
     modifier: Modifier = Modifier,
+    resetKey: Int = 0,
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -207,7 +208,7 @@ fun SCurveDismissPad(
     var lastMilestone by remember { mutableIntStateOf(0) }
     var currentIndex by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(difficulty) {
+    LaunchedEffect(difficulty, resetKey) {
         animatedProgress.snapTo(0f)
         completionBurst.snapTo(0f)
         isDragging = false
@@ -254,7 +255,7 @@ fun SCurveDismissPad(
                 contentDescription = "S形滑動關閉鬧鐘軌道，從左下角起點順著彎道滑到右上角終點即可關閉鬧鐘"
             }
             .onSizeChanged { canvasSize = it }
-            .pointerInput(points, difficulty) {
+            .pointerInput(points, difficulty, resetKey) {
                 if (points.size < 10) return@pointerInput
                 awaitEachGesture {
                     if (isCompleted) return@awaitEachGesture

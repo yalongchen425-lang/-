@@ -57,6 +57,9 @@ import com.example.data.model.CurveDifficulty
 import com.example.data.model.DEFAULT_CITY_PRESETS
 import com.example.data.model.DeviceCalendarInfo
 import com.example.data.model.UserSettings
+import com.example.data.model.WakeMode
+import com.example.data.model.WeekLayoutMode
+import com.example.data.model.WeeklyRuleUtils
 
 @Composable
 fun SettingsScreen(
@@ -78,6 +81,9 @@ fun SettingsScreen(
     onSetDefaultDifficulty: (CurveDifficulty) -> Unit,
     onSetDefaultSnoozeMinutes: (Int) -> Unit,
     onSetHapticEnabled: (Boolean) -> Unit,
+    onSetWakeMode: (WakeMode) -> Unit,
+    onSetWeekLayoutMode: (WeekLayoutMode) -> Unit,
+    onTestWarningVoice: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var icsInput by remember(settings.outlookIcsUrl) { mutableStateOf(settings.outlookIcsUrl) }
@@ -102,6 +108,88 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
+            }
+
+            // 0. Wake Mode (Student / Worker) & Odd/Even Week Layout Rules
+            item(key = "wake_mode_and_week_rules") {
+                val isOddNow = WeeklyRuleUtils.isDismissSCurve(settings.weekLayoutMode)
+                SettingsCard(
+                    icon = Icons.Rounded.Route,
+                    title = "身分模式與單雙週規則",
+                    subtitle = "${WeeklyRuleUtils.weekBadgeLabel(settings.weekLayoutMode)}：${
+                        WeeklyRuleUtils.layoutSummary(isOddNow)
+                    }",
+                ) {
+                    Text("起床督促身分（延後超過 3 次觸發大聲警告）", style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        WakeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = settings.wakeMode == mode,
+                                onClick = { onSetWakeMode(mode) },
+                                label = { Text(mode.displayName) },
+                                modifier = Modifier.testTag("wake_mode_${mode.name.lowercase()}"),
+                            )
+                        }
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = settings.wakeMode.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            settings.wakeMode.overSnoozeWarning?.let { warning ->
+                                Text(
+                                    text = "警告台詞：「$warning」",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+                    if (settings.wakeMode.overSnoozeWarning != null) {
+                        OutlinedButton(
+                            onClick = onTestWarningVoice,
+                            shape = CircleShape,
+                            modifier = Modifier.testTag("test_warning_voice_button"),
+                        ) {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("試聽超次警告語音")
+                        }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+                    Text("單雙週按鈕與 S 形規則", style = MaterialTheme.typography.labelLarge)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        WeekLayoutMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = settings.weekLayoutMode == mode,
+                                onClick = { onSetWeekLayoutMode(mode) },
+                                label = { Text(mode.displayName) },
+                                modifier = Modifier.testTag("week_mode_${mode.name.lowercase()}"),
+                            )
+                        }
+                    }
+                    Text(
+                        text = "單數週：關閉用 S 形＋延後用按鍵\n雙數週：關閉用按鍵＋延後用 S 形\n目前套用：${WeeklyRuleUtils.layoutSummary(isOddNow)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             // 1. Weather location card

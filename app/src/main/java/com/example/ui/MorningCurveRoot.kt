@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.AlarmEntity
 import com.example.data.model.AsyncState
+import com.example.data.model.WeeklyRuleUtils
 import com.example.ui.screens.AlarmEditorSheet
 import com.example.ui.screens.AlarmsScreen
 import com.example.ui.screens.BriefingScreen
@@ -73,6 +74,7 @@ fun MorningCurveRoot(
     val isSpeaking by viewModel.isSpeaking.collectAsStateWithLifecycle()
     val briefingScript by viewModel.briefingScript.collectAsStateWithLifecycle()
     val previewRinging by viewModel.previewRinging.collectAsStateWithLifecycle()
+    val previewSnoozeCount by viewModel.previewSnoozeCount.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
 
     var showEditorSheet by remember { mutableStateOf(false) }
@@ -176,6 +178,8 @@ fun MorningCurveRoot(
                             AppTab.ALARMS -> AlarmsScreen(
                                 alarms = alarms,
                                 weatherState = weatherState,
+                                wakeMode = settings.wakeMode,
+                                weekLayoutMode = settings.weekLayoutMode,
                                 hasNotificationPermission = hasNotificationPermission,
                                 canScheduleExactAlarms = viewModel.canScheduleExactAlarms(),
                                 onRequestNotificationPermission = onRequestNotificationPermission,
@@ -225,6 +229,9 @@ fun MorningCurveRoot(
                                 onSetDefaultDifficulty = viewModel::setDefaultDifficulty,
                                 onSetDefaultSnoozeMinutes = viewModel::setDefaultSnoozeMinutes,
                                 onSetHapticEnabled = viewModel::setHapticEnabled,
+                                onSetWakeMode = viewModel::setWakeMode,
+                                onSetWeekLayoutMode = viewModel::setWeekLayoutMode,
+                                onTestWarningVoice = viewModel::testWarningVoice,
                             )
                         }
                     }
@@ -239,12 +246,18 @@ fun MorningCurveRoot(
             exit = fadeOut() + slideOutVertically { it / 6 },
         ) {
             previewRinging?.let { state ->
+                val isDismissSCurve = WeeklyRuleUtils.isDismissSCurve(settings.weekLayoutMode)
+                val weekBadge = WeeklyRuleUtils.weekBadgeLabel(settings.weekLayoutMode)
                 RingingAlarmScreen(
                     alarmLabel = state.label,
                     difficulty = state.difficulty,
                     snoozeMinutes = state.snoozeMinutes,
                     hapticEnabled = settings.hapticFeedbackEnabled,
                     isPreviewMode = true,
+                    isDismissSCurve = isDismissSCurve,
+                    weekBadgeLabel = weekBadge,
+                    wakeMode = settings.wakeMode,
+                    snoozeCount = previewSnoozeCount,
                     weatherPreview = (weatherState as? AsyncState.Success)?.data,
                     onSnooze = viewModel::onPreviewSnoozed,
                     onDismissCompleted = viewModel::onPreviewDismissed,

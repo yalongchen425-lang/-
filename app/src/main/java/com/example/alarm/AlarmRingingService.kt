@@ -36,6 +36,7 @@ class AlarmRingingService : Service() {
         val snoozeMinutes = intent?.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 5) ?: 5
         val vibrate = intent?.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true) ?: true
         val playBriefing = intent?.getBooleanExtra(AlarmScheduler.EXTRA_PLAY_BRIEFING, true) ?: true
+        val snoozeCount = intent?.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_COUNT, 0) ?: 0
 
         val notification = buildRingingNotification(
             alarmId = alarmId,
@@ -44,6 +45,7 @@ class AlarmRingingService : Service() {
             snoozeMinutes = snoozeMinutes,
             vibrate = vibrate,
             playBriefing = playBriefing,
+            snoozeCount = snoozeCount,
         )
         startForeground(NOTIFICATION_ID, notification)
 
@@ -54,7 +56,7 @@ class AlarmRingingService : Service() {
 
         // Attempt to open full-screen ringing UI immediately
         val ringingIntent = buildRingingActivityIntent(
-            alarmId, label, difficulty, snoozeMinutes, vibrate, playBriefing,
+            alarmId, label, difficulty, snoozeMinutes, vibrate, playBriefing, snoozeCount,
         )
         runCatching { startActivity(ringingIntent) }
 
@@ -135,6 +137,7 @@ class AlarmRingingService : Service() {
         snoozeMinutes: Int,
         vibrate: Boolean,
         playBriefing: Boolean,
+        snoozeCount: Int,
     ): Intent = Intent(this, AlarmRingingActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or
             Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -145,6 +148,7 @@ class AlarmRingingService : Service() {
         putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
         putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
         putExtra(AlarmScheduler.EXTRA_PLAY_BRIEFING, playBriefing)
+        putExtra(AlarmScheduler.EXTRA_SNOOZE_COUNT, snoozeCount)
     }
 
     private fun buildRingingNotification(
@@ -154,9 +158,10 @@ class AlarmRingingService : Service() {
         snoozeMinutes: Int,
         vibrate: Boolean,
         playBriefing: Boolean,
+        snoozeCount: Int,
     ): Notification {
         val fullScreenIntent = buildRingingActivityIntent(
-            alarmId, label, difficulty, snoozeMinutes, vibrate, playBriefing,
+            alarmId, label, difficulty, snoozeMinutes, vibrate, playBriefing, snoozeCount,
         )
         val fullScreenPending = PendingIntent.getActivity(
             this,
@@ -173,6 +178,7 @@ class AlarmRingingService : Service() {
             putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
             putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
             putExtra(AlarmScheduler.EXTRA_PLAY_BRIEFING, playBriefing)
+            putExtra(AlarmScheduler.EXTRA_SNOOZE_COUNT, snoozeCount)
         }
         val snoozePending = PendingIntent.getBroadcast(
             this,

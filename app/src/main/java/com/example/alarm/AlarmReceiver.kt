@@ -19,10 +19,12 @@ class AlarmReceiver : BroadcastReceiver() {
         val vibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
         val playBriefing = intent.getBooleanExtra(AlarmScheduler.EXTRA_PLAY_BRIEFING, true)
         val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
+        val snoozeCount = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_COUNT, 0)
 
         when (intent.action) {
             AlarmScheduler.ACTION_ALARM_SNOOZE -> {
                 AlarmRingingService.stop(context)
+                val newCount = snoozeCount + 1
                 val app = context.applicationContext as? MorningCurveApp
                 app?.alarmScheduler?.scheduleSnooze(
                     alarmId = alarmId,
@@ -31,7 +33,21 @@ class AlarmReceiver : BroadcastReceiver() {
                     snoozeMinutes = snoozeMinutes,
                     vibrate = vibrate,
                     playBriefing = playBriefing,
+                    snoozeCount = newCount,
                 )
+                if (newCount > com.example.data.model.WeeklyRuleUtils.SNOOZE_WARNING_THRESHOLD) {
+                    val pendingResult = goAsync()
+                    CoroutineScope(Dispatchers.Main).launch {
+                        runCatching {
+                            val mode = app?.preferencesRepository?.getSettings()?.wakeMode
+                            val warning = mode?.overSnoozeWarning
+                            if (!warning.isNullOrBlank()) {
+                                app.voiceManager.speakLoudWarning(warning)
+                            }
+                        }
+                        pendingResult.finish()
+                    }
+                }
             }
             AlarmScheduler.ACTION_ALARM_TRIGGER -> {
                 if (!isSnooze && alarmId > 0) {
@@ -51,6 +67,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     putExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, snoozeMinutes)
                     putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
                     putExtra(AlarmScheduler.EXTRA_PLAY_BRIEFING, playBriefing)
+                    putExtra(AlarmScheduler.EXTRA_SNOOZE_COUNT, snoozeCount)
                 }
                 runCatching {
                     ContextCompat.startForegroundService(context, serviceIntent)

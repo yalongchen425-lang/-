@@ -125,6 +125,95 @@ data class DeviceCalendarInfo(
     val isLikelyOutlook: Boolean,
 )
 
+enum class WakeMode(
+    val displayName: String,
+    val description: String,
+    val overSnoozeWarning: String?,
+) {
+    NORMAL(
+        displayName = "一般模式",
+        description = "溫柔提醒，輕鬆起床",
+        overSnoozeWarning = null,
+    ),
+    STUDENT(
+        displayName = "學生模式",
+        description = "延後超過 3 次會大聲提醒成績危機！",
+        overSnoozeWarning = "再延後就要和成績說掰掰囉！",
+    ),
+    WORKER(
+        displayName = "上班族模式",
+        description = "延後超過 3 次會大聲提醒薪水危機！",
+        overSnoozeWarning = "再延後就要和薪水說掰掰囉！",
+    );
+
+    companion object {
+        fun fromName(value: String): WakeMode =
+            entries.firstOrNull { it.name == value } ?: NORMAL
+    }
+}
+
+enum class WeekLayoutMode(
+    val displayName: String,
+    val description: String,
+) {
+    AUTO_ALTERNATE(
+        displayName = "單雙週自動切換",
+        description = "單數週：關閉S形＋延後按鍵／雙數週：關閉按鍵＋延後S形",
+    ),
+    FORCE_ODD(
+        displayName = "固定單數週",
+        description = "關閉用 S 形滑動，延後用大按鍵",
+    ),
+    FORCE_EVEN(
+        displayName = "固定雙數週",
+        description = "關閉用大按鍵，延後用 S 形滑動",
+    );
+
+    companion object {
+        fun fromName(value: String): WeekLayoutMode =
+            entries.firstOrNull { it.name == value } ?: AUTO_ALTERNATE
+    }
+}
+
+object WeeklyRuleUtils {
+    const val SNOOZE_WARNING_THRESHOLD = 3
+
+    fun currentWeekOfYear(calendar: Calendar = Calendar.getInstance()): Int =
+        calendar.get(Calendar.WEEK_OF_YEAR)
+
+    fun isCurrentWeekOdd(calendar: Calendar = Calendar.getInstance()): Boolean =
+        currentWeekOfYear(calendar) % 2 == 1
+
+    /**
+     * Returns true when Dismiss uses the S-curve and Snooze uses the button (Odd week rule).
+     * Returns false when Dismiss uses the button and Snooze uses the S-curve (Even week rule).
+     */
+    fun isDismissSCurve(
+        mode: WeekLayoutMode,
+        calendar: Calendar = Calendar.getInstance(),
+    ): Boolean = when (mode) {
+        WeekLayoutMode.AUTO_ALTERNATE -> isCurrentWeekOdd(calendar)
+        WeekLayoutMode.FORCE_ODD -> true
+        WeekLayoutMode.FORCE_EVEN -> false
+    }
+
+    fun layoutSummary(isDismissSCurve: Boolean): String =
+        if (isDismissSCurve) "關閉 S 形 ＋ 延後按鍵" else "關閉按鍵 ＋ 延後 S 形"
+
+    fun weekBadgeLabel(
+        mode: WeekLayoutMode,
+        calendar: Calendar = Calendar.getInstance(),
+    ): String {
+        val week = currentWeekOfYear(calendar)
+        return when (mode) {
+            WeekLayoutMode.AUTO_ALTERNATE ->
+                "第 $week 週 · ${if (week % 2 == 1) "單數週" else "雙數週"}"
+            WeekLayoutMode.FORCE_ODD -> "已固定：單數週規則"
+            WeekLayoutMode.FORCE_EVEN -> "已固定：雙數週規則"
+        }
+    }
+}
+
 data class UserSettings(
     val cityName: String = "台北",
     val latitude: Double = 25.0330,
@@ -141,6 +230,8 @@ data class UserSettings(
     val defaultDifficulty: CurveDifficulty = CurveDifficulty.STANDARD,
     val defaultSnoozeMinutes: Int = 5,
     val hapticFeedbackEnabled: Boolean = true,
+    val wakeMode: WakeMode = WakeMode.STUDENT,
+    val weekLayoutMode: WeekLayoutMode = WeekLayoutMode.AUTO_ALTERNATE,
 )
 
 sealed interface AsyncState<out T> {

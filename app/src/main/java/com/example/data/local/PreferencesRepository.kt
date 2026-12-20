@@ -16,6 +16,8 @@ import com.example.data.model.CalendarSourceMode
 import com.example.data.model.CityPreset
 import com.example.data.model.CurveDifficulty
 import com.example.data.model.UserSettings
+import com.example.data.model.WakeMode
+import com.example.data.model.WeekLayoutMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -42,6 +44,8 @@ class PreferencesRepository(private val context: Context) {
         val DEFAULT_DIFFICULTY = stringPreferencesKey("default_difficulty")
         val DEFAULT_SNOOZE_MINUTES = intPreferencesKey("default_snooze_minutes")
         val HAPTIC_ENABLED = booleanPreferencesKey("haptic_enabled")
+        val WAKE_MODE = stringPreferencesKey("wake_mode")
+        val WEEK_LAYOUT_MODE = stringPreferencesKey("week_layout_mode")
     }
 
     val settingsFlow: Flow<UserSettings> = context.userSettingsDataStore.data.map { prefs ->
@@ -67,6 +71,10 @@ class PreferencesRepository(private val context: Context) {
             ),
             defaultSnoozeMinutes = prefs[Keys.DEFAULT_SNOOZE_MINUTES] ?: 5,
             hapticFeedbackEnabled = prefs[Keys.HAPTIC_ENABLED] ?: true,
+            wakeMode = WakeMode.fromName(prefs[Keys.WAKE_MODE] ?: WakeMode.STUDENT.name),
+            weekLayoutMode = WeekLayoutMode.fromName(
+                prefs[Keys.WEEK_LAYOUT_MODE] ?: WeekLayoutMode.AUTO_ALTERNATE.name,
+            ),
         )
     }
 
@@ -156,6 +164,18 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setHapticEnabled(enabled: Boolean) {
         context.userSettingsDataStore.edit { prefs ->
             prefs[Keys.HAPTIC_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setWakeMode(mode: WakeMode) {
+        context.userSettingsDataStore.edit { prefs ->
+            prefs[Keys.WAKE_MODE] = mode.name
+        }
+    }
+
+    suspend fun setWeekLayoutMode(mode: WeekLayoutMode) {
+        context.userSettingsDataStore.edit { prefs ->
+            prefs[Keys.WEEK_LAYOUT_MODE] = mode.name
         }
     }
 }

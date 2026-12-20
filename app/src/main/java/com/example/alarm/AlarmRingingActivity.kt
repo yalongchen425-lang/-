@@ -37,6 +37,7 @@ class AlarmRingingActivity : ComponentActivity() {
         val snoozeMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 5)
         val vibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
         val playBriefing = intent.getBooleanExtra(AlarmScheduler.EXTRA_PLAY_BRIEFING, true)
+        val initialSnoozeCount = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_COUNT, 0)
 
         setContent {
             val settings by app.preferencesRepository.settingsFlow.collectAsStateWithLifecycle(
@@ -52,6 +53,9 @@ class AlarmRingingActivity : ComponentActivity() {
                 ).onSuccess { weatherPreview = it }
             }
 
+            val isDismissSCurve = com.example.data.model.WeeklyRuleUtils.isDismissSCurve(settings.weekLayoutMode)
+            val weekBadge = com.example.data.model.WeeklyRuleUtils.weekBadgeLabel(settings.weekLayoutMode)
+
             MorningCurveTheme(darkTheme = true) {
                 RingingAlarmScreen(
                     alarmLabel = label,
@@ -59,9 +63,14 @@ class AlarmRingingActivity : ComponentActivity() {
                     snoozeMinutes = snoozeMinutes,
                     hapticEnabled = settings.hapticFeedbackEnabled,
                     isPreviewMode = false,
+                    isDismissSCurve = isDismissSCurve,
+                    weekBadgeLabel = weekBadge,
+                    wakeMode = settings.wakeMode,
+                    snoozeCount = initialSnoozeCount,
                     weatherPreview = weatherPreview,
                     onSnooze = {
                         AlarmRingingService.stop(this@AlarmRingingActivity)
+                        val newCount = initialSnoozeCount + 1
                         app.alarmScheduler.scheduleSnooze(
                             alarmId = alarmId,
                             label = label,
@@ -69,7 +78,16 @@ class AlarmRingingActivity : ComponentActivity() {
                             snoozeMinutes = snoozeMinutes,
                             vibrate = vibrate,
                             playBriefing = playBriefing,
+                            snoozeCount = newCount,
                         )
+                        val warning = if (newCount > com.example.data.model.WeeklyRuleUtils.SNOOZE_WARNING_THRESHOLD) {
+                            settings.wakeMode.overSnoozeWarning
+                        } else {
+                            null
+                        }
+                        if (!warning.isNullOrBlank()) {
+                            app.voiceManager.speakLoudWarning(warning)
+                        }
                         finish()
                     },
                     onDismissCompleted = {

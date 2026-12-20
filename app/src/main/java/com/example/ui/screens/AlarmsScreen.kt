@@ -68,7 +68,10 @@ import com.example.R
 import com.example.alarm.AlarmScheduler
 import com.example.data.local.AlarmEntity
 import com.example.data.model.AsyncState
+import com.example.data.model.WakeMode
 import com.example.data.model.WeatherSnapshot
+import com.example.data.model.WeekLayoutMode
+import com.example.data.model.WeeklyRuleUtils
 import com.example.ui.components.CompactDayChips
 import com.example.ui.components.ExpressiveWeatherIcon
 import com.example.ui.components.MiniSCurvePreview
@@ -84,6 +87,8 @@ import kotlin.math.roundToInt
 fun AlarmsScreen(
     alarms: List<AlarmEntity>,
     weatherState: AsyncState<WeatherSnapshot>,
+    wakeMode: WakeMode,
+    weekLayoutMode: WeekLayoutMode,
     hasNotificationPermission: Boolean,
     canScheduleExactAlarms: Boolean,
     onRequestNotificationPermission: () -> Unit,
@@ -230,6 +235,38 @@ fun AlarmsScreen(
                                         },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = SunCream,
+                                    )
+                                }
+                            }
+
+                            val isOddRule = WeeklyRuleUtils.isDismissSCurve(weekLayoutMode)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.16f),
+                                    shape = CircleShape,
+                                ) {
+                                    Text(
+                                        text = "${WeeklyRuleUtils.weekBadgeLabel(weekLayoutMode)} · ${
+                                            WeeklyRuleUtils.layoutSummary(isOddRule)
+                                        }",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SunCream,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
+                                }
+                                Surface(
+                                    color = SunGold.copy(alpha = 0.25f),
+                                    shape = CircleShape,
+                                ) {
+                                    Text(
+                                        text = if (wakeMode.overSnoozeWarning != null) {
+                                            "${wakeMode.displayName} · 延後 >3 次大聲提醒"
+                                        } else {
+                                            wakeMode.displayName
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = SunCream,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     )
                                 }
                             }

@@ -18,7 +18,10 @@ import com.example.data.model.CityPreset
 import com.example.data.model.CurveDifficulty
 import com.example.data.model.DeviceCalendarInfo
 import com.example.data.model.UserSettings
+import com.example.data.model.WakeMode
 import com.example.data.model.WeatherSnapshot
+import com.example.data.model.WeekLayoutMode
+import com.example.data.model.WeeklyRuleUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -74,6 +77,9 @@ class MainViewModel(private val app: MorningCurveApp) : ViewModel() {
 
     private val _previewRinging = MutableStateFlow<PreviewRingingState?>(null)
     val previewRinging: StateFlow<PreviewRingingState?> = _previewRinging.asStateFlow()
+
+    private val _previewSnoozeCount = MutableStateFlow(0)
+    val previewSnoozeCount: StateFlow<Int> = _previewSnoozeCount.asStateFlow()
 
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
@@ -145,6 +151,7 @@ class MainViewModel(private val app: MorningCurveApp) : ViewModel() {
 
     fun startPreviewRing(alarm: AlarmEntity?) {
         val currentSettings = settings.value
+        _previewSnoozeCount.value = 0
         _previewRinging.value = PreviewRingingState(
             label = alarm?.label ?: "晨光體驗鬧鐘",
             difficulty = alarm?.difficulty ?: currentSettings.defaultDifficulty,
@@ -154,15 +161,36 @@ class MainViewModel(private val app: MorningCurveApp) : ViewModel() {
 
     fun exitPreviewRing() {
         _previewRinging.value = null
+        _previewSnoozeCount.value = 0
     }
 
     fun onPreviewSnoozed() {
         val mins = _previewRinging.value?.snoozeMinutes ?: settings.value.defaultSnoozeMinutes
-        _snackbarMessage.value = "你按到了「延後提醒」！已模擬延後 $mins 分鐘～真正想關掉請往上繞 S 形喔！"
+        val newCount = _previewSnoozeCount.value + 1
+        _previewSnoozeCount.value = newCount
+        val currentMode = settings.value.wakeMode
+        val warning = if (newCount > WeeklyRuleUtils.SNOOZE_WARNING_THRESHOLD) {
+            currentMode.overSnoozeWarning
+        } else {
+            null
+        }
+        if (!warning.isNullOrBlank()) {
+            app.voiceManager.speakLoudWarning(warning)
+            _snackbarMessage.value = "已延後第 $newCount 次！$warning"
+        } else {
+            val remaining = (WeeklyRuleUtils.SNOOZE_WARNING_THRESHOLD + 1 - newCount).coerceAtLeast(0)
+            val modeHint = if (currentMode.overSnoozeWarning != null && remaining > 0) {
+                "（再延後 $remaining 次將觸發${currentMode.displayName}大聲警告）"
+            } else {
+                ""
+            }
+            _snackbarMessage.value = "已模擬延後 $mins 分鐘（第 $newCount 次）$modeHint"
+        }
     }
 
     fun onPreviewDismissed() {
         _previewRinging.value = null
+        _previewSnoozeCount.value = 0
         _selectedTab.value = AppTab.BRIEFING
         viewModelScope.launch {
             val current = settings.value
@@ -373,6 +401,26 @@ class MainViewModel(private val app: MorningCurveApp) : ViewModel() {
 
     fun setHapticEnabled(enabled: Boolean) {
         viewModelScope.launch { app.preferencesRepository.setHapticEnabled(enabled) }
+    }
+
+    fun setWakeMode(mode: WakeMode) {
+        viewModelScope.launch {
+            app.preferencesRepository.setWakeMode(mode)
+            _snackbarMessage.value = "已切換為「${mode.displayName}」"
+        }
+    }
+
+    fun setWeekLayoutMode(mode: WeekLayoutMode) {
+        viewModelScope.launch {
+            app.preferencesRepository.setWeekLayoutMode(mode)
+            _snackbarMessage.value = "單雙週規則：${mode.displayName}"
+        }
+    }
+
+    fun testWarningVoice() {
+        val warning = settings.value.wakeMode.overSnoozeWarning ?: return
+        app.voiceManager.speakLoudWarning(warning)
+        _snackbarMessage.value = "正在播放：$warning"
     }
 
     fun hasCalendarPermission(): Boolean = app.outlookCalendarRepository.hasCalendarPermission()
