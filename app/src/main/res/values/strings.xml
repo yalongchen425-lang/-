@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">早安曲線</string>
+    <string name="nav_alarms">鬧鐘</string>
+    <string name="nav_briefing">早安播報</string>
+    <string name="nav_settings">設定</string>
+    <string name="alarm_channel_name">鬧鐘響鈴通知</string>
+    <string name="alarm_channel_desc">鬧鐘響鈴與全螢幕提醒通知</string>
+    <string name="briefing_channel_name">早安播報</string>
+    <string name="briefing_channel_desc">顯示今日天氣與 Outlook 行事曆播報</string>
+    <string name="btn_add_alarm">新增鬧鐘</string>
+    <string name="btn_test_ring">預覽 S 形響鈴</string>
+    <string name="btn_snooze_format">延後 %1$d 分鐘</string>
+    <string name="btn_save">儲存</string>
+    <string name="btn_cancel">取消</string>
+    <string name="btn_delete">刪除</string>
+    <string name="scurve_hint_title">順著發光 S 形滑動才能關閉</string>
+    <string name="scurve_hint_sub">底下大顆按鈕是「延後提醒」，別按錯囉！</string>
+    <string name="outlook_section_title">Outlook 行事曆</string>
+    <string name="weather_section_title">即時天氣</string>
+    <string name="cd_alarm_toggle">切換鬧鐘開關</string>
+    <string name="cd_add_alarm">新增鬧鐘</string>
+    <string name="cd_delete_alarm">刪除鬧鐘</string>
+    <string name="cd_edit_alarm">編輯鬧鐘</string>
+    <string name="cd_play_briefing">播放早安語音播報</string>
+    <string name="cd_stop_briefing">停止語音播報</string>
+    <string name="cd_refresh_weather">重新整理天氣</string>
+    <string name="cd_refresh_calendar">同步 Outlook 行事曆</string>
+    <string name="cd_morning_hero">溫馨晨曦插圖</string>
+    <string name="cd_dawn_hills">寧靜黎明 S 形山徑插圖</string>
+</resources>

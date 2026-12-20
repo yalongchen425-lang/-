@@ -1,0 +1,6 @@
+{
+  "name": "早安曲線",
+  "description": "需要繞 S 形才能關閉、延後鍵放在原本關閉位置的 Material 3 Expressive 鬧鐘，響鈴結束後親切播報即時天氣與 Outlook 行事曆。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
