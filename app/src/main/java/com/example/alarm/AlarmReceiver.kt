@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.example.MorningCurveApp
+import com.example.data.model.WeeklyRuleUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -35,17 +36,20 @@ class AlarmReceiver : BroadcastReceiver() {
                     playBriefing = playBriefing,
                     snoozeCount = newCount,
                 )
-                if (newCount > com.example.data.model.WeeklyRuleUtils.SNOOZE_WARNING_THRESHOLD) {
+                if (newCount > WeeklyRuleUtils.SNOOZE_WARNING_THRESHOLD) {
                     val pendingResult = goAsync()
-                    CoroutineScope(Dispatchers.Main).launch {
-                        runCatching {
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
                             val mode = app?.preferencesRepository?.getSettings()?.wakeMode
                             val warning = mode?.overSnoozeWarning
                             if (!warning.isNullOrBlank()) {
                                 app.voiceManager.speakLoudWarning(warning)
                             }
+                        } catch (_: Throwable) {
+                            // Never let broadcast cleanup hang
+                        } finally {
+                            pendingResult.finish()
                         }
-                        pendingResult.finish()
                     }
                 }
             }
@@ -53,11 +57,14 @@ class AlarmReceiver : BroadcastReceiver() {
                 if (!isSnooze && alarmId > 0) {
                     val pendingResult = goAsync()
                     CoroutineScope(Dispatchers.IO).launch {
-                        runCatching {
+                        try {
                             val app = context.applicationContext as? MorningCurveApp
                             app?.alarmRepository?.handleAlarmFired(alarmId)
+                        } catch (_: Throwable) {
+                            // Protect goAsync() from ever leaking
+                        } finally {
+                            pendingResult.finish()
                         }
-                        pendingResult.finish()
                     }
                 }
                 val serviceIntent = Intent(context, AlarmRingingService::class.java).apply {

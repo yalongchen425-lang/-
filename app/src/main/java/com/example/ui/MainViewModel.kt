@@ -427,6 +427,12 @@ class MainViewModel(private val app: MorningCurveApp) : ViewModel() {
 
     fun canScheduleExactAlarms(): Boolean = app.alarmScheduler.canScheduleExactAlarms()
 
+    fun canUseFullScreenIntent(): Boolean = app.alarmScheduler.canUseFullScreenIntent()
+
+    fun createFullScreenIntentSettingsIntent() = app.alarmScheduler.createFullScreenIntentSettingsIntent()
+
+    fun createExactAlarmSettingsIntent() = app.alarmScheduler.createExactAlarmSettingsIntent()
+
     class Factory(private val app: MorningCurveApp) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {

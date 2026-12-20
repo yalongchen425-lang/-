@@ -59,7 +59,11 @@ import com.example.ui.screens.SettingsScreen
 fun MorningCurveRoot(
     viewModel: MainViewModel,
     hasNotificationPermission: Boolean,
+    canScheduleExactAlarms: Boolean,
+    canUseFullScreenIntent: Boolean,
     onRequestNotificationPermission: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onOpenFullScreenIntentSettings: () -> Unit,
     onRequestLocationPermission: () -> Unit,
     onRequestCalendarPermission: () -> Unit,
 ) {
@@ -181,8 +185,11 @@ fun MorningCurveRoot(
                                 wakeMode = settings.wakeMode,
                                 weekLayoutMode = settings.weekLayoutMode,
                                 hasNotificationPermission = hasNotificationPermission,
-                                canScheduleExactAlarms = viewModel.canScheduleExactAlarms(),
+                                canScheduleExactAlarms = canScheduleExactAlarms,
+                                canUseFullScreenIntent = canUseFullScreenIntent,
                                 onRequestNotificationPermission = onRequestNotificationPermission,
+                                onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+                                onOpenFullScreenIntentSettings = onOpenFullScreenIntentSettings,
                                 onAddAlarm = {
                                     editingAlarm = null
                                     showEditorSheet = true
@@ -232,6 +239,12 @@ fun MorningCurveRoot(
                                 onSetWakeMode = viewModel::setWakeMode,
                                 onSetWeekLayoutMode = viewModel::setWeekLayoutMode,
                                 onTestWarningVoice = viewModel::testWarningVoice,
+                                hasNotificationPermission = hasNotificationPermission,
+                                canScheduleExactAlarms = canScheduleExactAlarms,
+                                canUseFullScreenIntent = canUseFullScreenIntent,
+                                onRequestNotificationPermission = onRequestNotificationPermission,
+                                onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+                                onOpenFullScreenIntentSettings = onOpenFullScreenIntentSettings,
                             )
                         }
                     }

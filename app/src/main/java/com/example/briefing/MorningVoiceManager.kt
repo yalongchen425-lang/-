@@ -87,6 +87,8 @@ class MorningVoiceManager(context: Context) {
         }
     }
 
+    private val ttsExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     fun speak(text: String, rate: Float = 0.95f, pitch: Float = 1.05f) {
         val engine = tts
         if (engine == null || _status.value is VoiceEngineStatus.Initializing) {
@@ -95,21 +97,23 @@ class MorningVoiceManager(context: Context) {
         }
         if (_status.value is VoiceEngineStatus.Unavailable) return
 
-        runCatching {
-            engine.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
-        }
-        engine.setSpeechRate(rate.coerceIn(0.6f, 1.4f))
-        engine.setPitch(pitch.coerceIn(0.75f, 1.35f))
         val spokenText = text.replace("\n\n", "。")
-        val utteranceId = UUID.randomUUID().toString()
-        val result = engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-        if (result == TextToSpeech.SUCCESS) {
-            _isSpeaking.value = true
+        ttsExecutor.execute {
+            runCatching {
+                engine.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
+                engine.setSpeechRate(rate.coerceIn(0.6f, 1.4f))
+                engine.setPitch(pitch.coerceIn(0.75f, 1.35f))
+                val utteranceId = UUID.randomUUID().toString()
+                val result = engine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                if (result == TextToSpeech.SUCCESS) {
+                    _isSpeaking.value = true
+                }
+            }
         }
     }
 
@@ -121,33 +125,34 @@ class MorningVoiceManager(context: Context) {
         }
         if (_status.value is VoiceEngineStatus.Unavailable) return
 
-        runCatching {
-            val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            audioManager?.let { am ->
-                val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-                val targetVol = (maxVol * 0.85f).toInt().coerceAtLeast(1)
-                if (am.getStreamVolume(AudioManager.STREAM_ALARM) < targetVol) {
-                    am.setStreamVolume(AudioManager.STREAM_ALARM, targetVol, 0)
+        ttsExecutor.execute {
+            runCatching {
+                val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                audioManager?.let { am ->
+                    val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+                    val targetVol = (maxVol * 0.85f).toInt().coerceAtLeast(1)
+                    if (am.getStreamVolume(AudioManager.STREAM_ALARM) < targetVol) {
+                        am.setStreamVolume(AudioManager.STREAM_ALARM, targetVol, 0)
+                    }
+                }
+                engine.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build(),
+                )
+                engine.setSpeechRate(1.02f)
+                engine.setPitch(1.15f)
+                val params = Bundle().apply {
+                    putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+                    putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
+                }
+                val utteranceId = UUID.randomUUID().toString()
+                val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+                if (result == TextToSpeech.SUCCESS) {
+                    _isSpeaking.value = true
                 }
             }
-            engine.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
-        }
-
-        engine.setSpeechRate(1.02f)
-        engine.setPitch(1.15f)
-        val params = Bundle().apply {
-            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
-            putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
-        }
-        val utteranceId = UUID.randomUUID().toString()
-        val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
-        if (result == TextToSpeech.SUCCESS) {
-            _isSpeaking.value = true
         }
     }
 

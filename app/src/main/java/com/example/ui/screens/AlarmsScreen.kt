@@ -91,7 +91,10 @@ fun AlarmsScreen(
     weekLayoutMode: WeekLayoutMode,
     hasNotificationPermission: Boolean,
     canScheduleExactAlarms: Boolean,
+    canUseFullScreenIntent: Boolean,
     onRequestNotificationPermission: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onOpenFullScreenIntentSettings: () -> Unit,
     onAddAlarm: () -> Unit,
     onEditAlarm: (AlarmEntity) -> Unit,
     onToggleAlarm: (AlarmEntity, Boolean) -> Unit,
@@ -332,11 +335,22 @@ fun AlarmsScreen(
 
             // Permission nudge banner (only if needed)
             item(key = "perm_banner") {
+                val missingAny = !hasNotificationPermission || !canScheduleExactAlarms || !canUseFullScreenIntent
                 AnimatedVisibility(
-                    visible = !hasNotificationPermission || !canScheduleExactAlarms,
+                    visible = missingAny,
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically(),
                 ) {
+                    val bannerTitle = when {
+                        !hasNotificationPermission -> "建議開啟通知權限"
+                        !canUseFullScreenIntent -> "需要「全螢幕通知」權限"
+                        else -> "建議開啟精準鬧鐘權限"
+                    }
+                    val bannerDesc = when {
+                        !hasNotificationPermission -> "鎖定螢幕時才能收到鬧鐘提醒"
+                        !canUseFullScreenIntent -> "開啟後才能在鎖定螢幕直接彈出全螢幕 S 形鬧鐘"
+                        else -> "確保每天都在設定的分鐘準時叫醒你"
+                    }
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         shape = RoundedCornerShape(24.dp),
@@ -356,30 +370,22 @@ fun AlarmsScreen(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (!hasNotificationPermission) "建議開啟通知權限" else "建議開啟精準鬧鐘權限",
+                                    text = bannerTitle,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
                                 Text(
-                                    text = if (!hasNotificationPermission) {
-                                        "鎖定螢幕時才能準時顯示 S 形響鈴畫面"
-                                    } else {
-                                        "確保每天都在設定的分鐘準時叫醒你"
-                                    },
+                                    text = bannerDesc,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
                                 )
                             }
                             TextButton(
                                 onClick = {
-                                    if (!hasNotificationPermission) {
-                                        onRequestNotificationPermission()
-                                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM),
-                                            )
-                                        }
+                                    when {
+                                        !hasNotificationPermission -> onRequestNotificationPermission()
+                                        !canUseFullScreenIntent -> onOpenFullScreenIntentSettings()
+                                        else -> onOpenExactAlarmSettings()
                                     }
                                 },
                                 modifier = Modifier.testTag("grant_permission_button"),

@@ -5,38 +5,52 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.example.MorningCurveApp
 import com.example.R
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 class AlarmRingingService : Service() {
 
+    private val audioExecutor = Executors.newSingleThreadExecutor()
+    private val isStopping = AtomicBoolean(false)
+
+    @Volatile
     private var mediaPlayer: MediaPlayer? = null
     private var vibrator: Vibrator? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
+        if (intent == null || intent.action == ACTION_STOP) {
             stopAlarmAndSelf()
             return START_NOT_STICKY
         }
 
-        val alarmId = intent?.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1) ?: -1
-        val label = intent?.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL) ?: "早安鬧鐘"
-        val difficulty = intent?.getStringExtra(AlarmScheduler.EXTRA_DIFFICULTY) ?: "STANDARD"
-        val snoozeMinutes = intent?.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 5) ?: 5
-        val vibrate = intent?.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true) ?: true
-        val playBriefing = intent?.getBooleanExtra(AlarmScheduler.EXTRA_PLAY_BRIEFING, true) ?: true
-        val snoozeCount = intent?.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_COUNT, 0) ?: 0
+        isStopping.set(false)
+
+        val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
+        val label = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_LABEL) ?: "早安鬧鐘"
+        val difficulty = intent.getStringExtra(AlarmScheduler.EXTRA_DIFFICULTY) ?: "STANDARD"
+        val snoozeMinutes = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MINUTES, 5)
+        val vibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
+        val playBriefing = intent.getBooleanExtra(AlarmScheduler.EXTRA_PLAY_BRIEFING, true)
+        val snoozeCount = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_COUNT, 0)
+
+        acquireBriefWakeLock()
 
         val notification = buildRingingNotification(
             alarmId = alarmId,
@@ -47,51 +61,140 @@ class AlarmRingingService : Service() {
             playBriefing = playBriefing,
             snoozeCount = snoozeCount,
         )
-        startForeground(NOTIFICATION_ID, notification)
 
-        startAlarmSound()
+        // Android 14+ requires explicit foregroundServiceType matching Manifest
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        } else {
+            0
+        }
+        runCatching {
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
+        }.onFailure {
+            stopAlarmAndSelf()
+            return START_NOT_STICKY
+        }
+
+        startAlarmSoundAsync()
         if (vibrate) {
             startVibration()
         }
 
-        // Attempt to open full-screen ringing UI immediately
+        // Only attempt direct activity start as a best-effort supplement to fullScreenIntent
         val ringingIntent = buildRingingActivityIntent(
             alarmId, label, difficulty, snoozeMinutes, vibrate, playBriefing, snoozeCount,
         )
         runCatching { startActivity(ringingIntent) }
 
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
-        stopPlaybackAndVibration()
+        isStopping.set(true)
+        stopVibration()
+        releaseMediaPlayerAsync()
+        releaseWakeLock()
+        audioExecutor.shutdown()
         super.onDestroy()
     }
 
-    private fun startAlarmSound() {
-        stopPlaybackOnly()
+    private fun acquireBriefWakeLock() {
+        releaseWakeLock()
+        runCatching {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+            wakeLock = pm.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "MorningCurve::AlarmWakeLock",
+            ).apply {
+                setReferenceCounted(false)
+                // Cap wake lock lifetime so battery and responsiveness are always protected
+                acquire(60_000L)
+            }
+        }
+    }
+
+    private fun releaseWakeLock() {
+        runCatching {
+            if (wakeLock?.isHeld == true) {
+                wakeLock?.release()
+            }
+        }
+        wakeLock = null
+    }
+
+    private fun startAlarmSoundAsync() {
         val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
             ?: return
 
-        runCatching {
-            mediaPlayer = MediaPlayer().apply {
-                setDataSource(applicationContext, alarmUri)
-                setAudioAttributes(
+        audioExecutor.execute {
+            if (isStopping.get()) return@execute
+            releaseMediaPlayerSync()
+            runCatching {
+                val player = MediaPlayer()
+                player.setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_ALARM)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build(),
                 )
-                isLooping = true
-                prepare()
-                start()
+                player.setDataSource(applicationContext, alarmUri)
+                player.isLooping = true
+                player.setOnErrorListener { mp, _, _ ->
+                    runCatching { mp.release() }
+                    if (mediaPlayer === mp) mediaPlayer = null
+                    true
+                }
+                player.setOnPreparedListener { mp ->
+                    if (isStopping.get()) {
+                        runCatching { mp.release() }
+                        if (mediaPlayer === mp) mediaPlayer = null
+                    } else {
+                        runCatching { mp.start() }
+                    }
+                }
+                mediaPlayer = player
+                player.prepareAsync()
+            }.onFailure {
+                releaseMediaPlayerSync()
             }
         }
     }
 
+    private fun releaseMediaPlayerAsync() {
+        val playerToRelease = mediaPlayer
+        mediaPlayer = null
+        if (playerToRelease == null) return
+        // Avoid blocking main thread when stopping or releasing binder-backed MediaPlayer
+        Thread {
+            runCatching {
+                if (playerToRelease.isPlaying) {
+                    playerToRelease.stop()
+                }
+            }
+            runCatching {
+                playerToRelease.reset()
+                playerToRelease.release()
+            }
+        }.start()
+    }
+
+    private fun releaseMediaPlayerSync() {
+        val player = mediaPlayer
+        mediaPlayer = null
+        player ?: return
+        runCatching {
+            if (player.isPlaying) player.stop()
+        }
+        runCatching {
+            player.reset()
+            player.release()
+        }
+    }
+
     private fun startVibration() {
+        stopVibration()
         vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
             manager.defaultVibrator
@@ -102,7 +205,12 @@ class AlarmRingingService : Service() {
         val pattern = longArrayOf(0, 450, 250, 450, 650)
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
+                vibrator?.vibrate(
+                    VibrationEffect.createWaveform(pattern, 0),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .build(),
+                )
             } else {
                 @Suppress("DEPRECATION")
                 vibrator?.vibrate(pattern, 0)
@@ -110,23 +218,17 @@ class AlarmRingingService : Service() {
         }
     }
 
-    private fun stopPlaybackOnly() {
-        runCatching {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        }
-        mediaPlayer = null
-    }
-
-    private fun stopPlaybackAndVibration() {
-        stopPlaybackOnly()
+    private fun stopVibration() {
         runCatching { vibrator?.cancel() }
         vibrator = null
     }
 
     private fun stopAlarmAndSelf() {
-        stopPlaybackAndVibration()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        isStopping.set(true)
+        stopVibration()
+        releaseMediaPlayerAsync()
+        releaseWakeLock()
+        runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
         stopSelf()
     }
 
@@ -190,9 +292,10 @@ class AlarmRingingService : Service() {
         return NotificationCompat.Builder(this, MorningCurveApp.ALARM_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(label.ifBlank { "早安鬧鐘" })
-            .setContentText("順著 S 形滑動即可關閉鬧鐘，或點擊延後 $snoozeMinutes 分鐘")
+            .setContentText("點擊開啟全螢幕鬧鐘，或延後 $snoozeMinutes 分鐘")
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
             .setFullScreenIntent(fullScreenPending, true)

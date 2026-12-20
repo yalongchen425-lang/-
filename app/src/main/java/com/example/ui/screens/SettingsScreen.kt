@@ -84,6 +84,12 @@ fun SettingsScreen(
     onSetWakeMode: (WakeMode) -> Unit,
     onSetWeekLayoutMode: (WeekLayoutMode) -> Unit,
     onTestWarningVoice: () -> Unit,
+    hasNotificationPermission: Boolean,
+    canScheduleExactAlarms: Boolean,
+    canUseFullScreenIntent: Boolean,
+    onRequestNotificationPermission: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onOpenFullScreenIntentSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var icsInput by remember(settings.outlookIcsUrl) { mutableStateOf(settings.outlookIcsUrl) }
@@ -188,6 +194,38 @@ fun SettingsScreen(
                         text = "單數週：關閉用 S 形＋延後用按鍵\n雙數週：關閉用按鍵＋延後用 S 形\n目前套用：${WeeklyRuleUtils.layoutSummary(isOddNow)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // 0.5 System Alarm & Full-Screen Intent Permissions
+            item(key = "system_permissions") {
+                val allGranted = hasNotificationPermission && canScheduleExactAlarms && canUseFullScreenIntent
+                SettingsCard(
+                    icon = Icons.Rounded.CheckCircle,
+                    title = "系統鬧鐘與全螢幕權限",
+                    subtitle = if (allGranted) "所有鎖定螢幕權限皆已就緒" else "開啟後才能在鎖定螢幕直接全螢幕響鈴",
+                ) {
+                    PermissionRow(
+                        title = "通知權限",
+                        description = "顯示鬧鐘狀態與背景響鈴通知",
+                        granted = hasNotificationPermission,
+                        actionTag = "perm_notification_button",
+                        onGrant = onRequestNotificationPermission,
+                    )
+                    PermissionRow(
+                        title = "全螢幕通知權限",
+                        description = "在鎖定螢幕時直接彈出全螢幕 S 形鬧鐘畫面",
+                        granted = canUseFullScreenIntent,
+                        actionTag = "perm_fullscreen_button",
+                        onGrant = onOpenFullScreenIntentSettings,
+                    )
+                    PermissionRow(
+                        title = "精準鬧鐘權限",
+                        description = "確保鬧鐘在指定分鐘準時觸發",
+                        granted = canScheduleExactAlarms,
+                        actionTag = "perm_exact_alarm_button",
+                        onGrant = onOpenExactAlarmSettings,
                     )
                 }
             }
@@ -535,6 +573,63 @@ private fun SettingsCard(
             }
             Spacer(Modifier.height(2.dp))
             content()
+        }
+    }
+}
+
+@Composable
+private fun PermissionRow(
+    title: String,
+    description: String,
+    granted: Boolean,
+    actionTag: String,
+    onGrant: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (granted) {
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    shape = CircleShape,
+                ) {
+                    Text(
+                        text = "已開啟",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            } else {
+                FilledTonalButton(
+                    onClick = onGrant,
+                    shape = CircleShape,
+                    modifier = Modifier.testTag(actionTag),
+                ) {
+                    Text("前往設定")
+                }
+            }
         }
     }
 }

@@ -1,7 +1,5 @@
 package com.example.alarm
 
-import android.app.KeyguardManager
-import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -20,10 +18,14 @@ import com.example.MorningCurveApp
 import com.example.data.model.CurveDifficulty
 import com.example.data.model.UserSettings
 import com.example.data.model.WeatherSnapshot
+import com.example.data.model.WeeklyRuleUtils
 import com.example.ui.screens.RingingAlarmScreen
 import com.example.ui.theme.MorningCurveTheme
+import java.util.concurrent.atomic.AtomicBoolean
 
 class AlarmRingingActivity : ComponentActivity() {
+
+    private val actionHandled = AtomicBoolean(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,8 +55,8 @@ class AlarmRingingActivity : ComponentActivity() {
                 ).onSuccess { weatherPreview = it }
             }
 
-            val isDismissSCurve = com.example.data.model.WeeklyRuleUtils.isDismissSCurve(settings.weekLayoutMode)
-            val weekBadge = com.example.data.model.WeeklyRuleUtils.weekBadgeLabel(settings.weekLayoutMode)
+            val isDismissSCurve = WeeklyRuleUtils.isDismissSCurve(settings.weekLayoutMode)
+            val weekBadge = WeeklyRuleUtils.weekBadgeLabel(settings.weekLayoutMode)
 
             MorningCurveTheme(darkTheme = true) {
                 RingingAlarmScreen(
@@ -69,7 +71,8 @@ class AlarmRingingActivity : ComponentActivity() {
                     snoozeCount = initialSnoozeCount,
                     weatherPreview = weatherPreview,
                     onSnooze = {
-                        AlarmRingingService.stop(this@AlarmRingingActivity)
+                        if (!actionHandled.compareAndSet(false, true)) return@RingingAlarmScreen
+                        AlarmRingingService.stop(applicationContext)
                         val newCount = initialSnoozeCount + 1
                         app.alarmScheduler.scheduleSnooze(
                             alarmId = alarmId,
@@ -80,7 +83,7 @@ class AlarmRingingActivity : ComponentActivity() {
                             playBriefing = playBriefing,
                             snoozeCount = newCount,
                         )
-                        val warning = if (newCount > com.example.data.model.WeeklyRuleUtils.SNOOZE_WARNING_THRESHOLD) {
+                        val warning = if (newCount > WeeklyRuleUtils.SNOOZE_WARNING_THRESHOLD) {
                             settings.wakeMode.overSnoozeWarning
                         } else {
                             null
@@ -88,21 +91,45 @@ class AlarmRingingActivity : ComponentActivity() {
                         if (!warning.isNullOrBlank()) {
                             app.voiceManager.speakLoudWarning(warning)
                         }
-                        finish()
+                        finishAndRemoveTaskSafely()
                     },
                     onDismissCompleted = {
-                        AlarmRingingService.stop(this@AlarmRingingActivity)
+                        if (!actionHandled.compareAndSet(false, true)) return@RingingAlarmScreen
+                        AlarmRingingService.stop(applicationContext)
                         if (playBriefing) {
-                            val briefingIntent = Intent(this@AlarmRingingActivity, MainActivity::class.java).apply {
-                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                            val briefingIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                    Intent.FLAG_ACTIVITY_SINGLE_TOP
                                 putExtra(AlarmScheduler.EXTRA_OPEN_BRIEFING, true)
                             }
-                            startActivity(briefingIntent)
+                            runCatching { startActivity(briefingIntent) }
                         }
-                        finish()
+                        finishAndRemoveTaskSafely()
                     },
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        actionHandled.set(false)
+    }
+
+    override fun onDestroy() {
+        if (isFinishing && !isChangingConfigurations) {
+            AlarmRingingService.stop(applicationContext)
+        }
+        super.onDestroy()
+    }
+
+    private fun finishAndRemoveTaskSafely() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            runCatching { finishAndRemoveTask() }.onFailure { finish() }
+        } else {
+            finish()
         }
     }
 
@@ -110,14 +137,11 @@ class AlarmRingingActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
-            val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-            keyguardManager?.requestDismissKeyguard(this, null)
         } else {
             @Suppress("DEPRECATION")
             window.addFlags(
                 WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
             )
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

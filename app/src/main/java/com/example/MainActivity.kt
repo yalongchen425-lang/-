@@ -11,11 +11,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.alarm.AlarmScheduler
 import com.example.ui.MainViewModel
 import com.example.ui.MorningCurveRoot
@@ -33,8 +37,28 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
 
         setContent {
+            val lifecycleOwner = LocalLifecycleOwner.current
             var hasNotificationPermission by remember {
                 mutableStateOf(checkNotificationPermission())
+            }
+            var canScheduleExactAlarms by remember {
+                mutableStateOf(viewModel.canScheduleExactAlarms())
+            }
+            var canUseFullScreenIntent by remember {
+                mutableStateOf(viewModel.canUseFullScreenIntent())
+            }
+
+            // Re-check all alarm system permissions immediately when returning from Settings
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        hasNotificationPermission = checkNotificationPermission()
+                        canScheduleExactAlarms = viewModel.canScheduleExactAlarms()
+                        canUseFullScreenIntent = viewModel.canUseFullScreenIntent()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
             val notificationLauncher = rememberLauncherForActivityResult(
@@ -70,12 +94,22 @@ class MainActivity : ComponentActivity() {
                 MorningCurveRoot(
                     viewModel = viewModel,
                     hasNotificationPermission = hasNotificationPermission,
+                    canScheduleExactAlarms = canScheduleExactAlarms,
+                    canUseFullScreenIntent = canUseFullScreenIntent,
                     onRequestNotificationPermission = {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
                             hasNotificationPermission = true
                         }
+                    },
+                    onOpenExactAlarmSettings = {
+                        runCatching { startActivity(viewModel.createExactAlarmSettingsIntent()) }
+                            .onFailure { viewModel.postMessage("無法開啟精準鬧鐘設定頁面") }
+                    },
+                    onOpenFullScreenIntentSettings = {
+                        runCatching { startActivity(viewModel.createFullScreenIntentSettingsIntent()) }
+                            .onFailure { viewModel.postMessage("無法開啟全螢幕通知設定頁面") }
                     },
                     onRequestLocationPermission = {
                         val granted = ContextCompat.checkSelfPermission(
